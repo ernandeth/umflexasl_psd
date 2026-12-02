@@ -1484,24 +1484,10 @@ STATUS predownload( void )
 	a_gy_crusher = tmp_a;
 	
 	
-	/* calculate slice select  refocuser trapezoid assign parameters  */
-	if(ro_type<=2){
-		/* Note about FSE case:  rf0 does the 90 deg. excitation
-		and rf1 is used for the 180-refocusers instead */
-		tmp_area = a_gzrf0 * (pw_gzrf0 + (pw_gzrf0a + pw_gzrf0d) / 2.0);
-
-		pw_gzrf0r = 0;
-		pw_gzrf0ra = 500;
-		pw_gzrf0rd = 500;
-		a_gzrf0r = -tmp_area / (float)(pw_gzrf0ra + pw_gzrf0rd);
-	
-		fprintf(stderr, "\npredownload(): calculated rf0 refocuser gradient, ramp = %d, plateau=%d, amp=%0.3f\n",
-			pw_gzrf0ra, pw_gzrf0r, a_gzrf0r);
-
-	}
 	if (ro_type >2)
 	{
-		/* Note about GRE case: rf1 does the excitation, instead of rf0.
+		/* FSE does not need a gradient refocuser after the excitation
+		Note about GRE case: rf1 does the excitation, instead of rf0.
 		In fact, rf0 does not get played at all in GRE mode, so we just leave it alone.*/
 		tmp_area = a_gzrf1 * (pw_gzrf1 + (pw_gzrf1a + pw_gzrf1d) / 2.0);
 		
@@ -1670,8 +1656,6 @@ STATUS predownload( void )
 			*/
 			minte += pw_gzrf0 / 2 + pw_gzrf0d; /* 2nd half of rf0 pulse */
 			minte += pgNObuffertime;
-			minte += pw_gzrf0ra + pw_gzrf0r + pw_gzrf0rd; /* rf0 slice select rewinder */
-			minte += pgNObuffertime;
 			minte += TIMESSI; /* inter-core time */
 			minte += pgNObuffertime;
 			minte += pw_gy_crushera + pw_gy_crusher + pw_gy_crusherd; /* pre-rf crusher */
@@ -1697,8 +1681,6 @@ STATUS predownload( void )
 			}				
 			deadtime_rf0core = opte/2 ;
 			deadtime_rf0core -= (pw_gzrf0 / 2 + pw_gzrf0d); /* 2nd half of rf0 pulse */
-			deadtime_rf0core -= pgNObuffertime;
-			deadtime_rf0core -= (pw_gzrf0ra + pw_gzrf0r + pw_gzrf0rd); /* rf0 slice select rewinder */
 			deadtime_rf0core -= pgNObuffertime;
 			deadtime_rf0core -= TIMESSI; /* inter-core time */
 			deadtime_rf0core -= pgNObuffertime;
@@ -1915,8 +1897,6 @@ STATUS predownload( void )
 	dur_rf0core = 0;
 	dur_rf0core += pgNObuffertime;
 	dur_rf0core += pw_gzrf0a + pw_gzrf0 + pw_gzrf0d;
-	dur_rf0core += pgNObuffertime;
-	dur_rf0core += pw_gzrf0ra + pw_gzrf0r + pw_gzrf0rd;
 	dur_rf0core += pgNObuffertime; 
 	dur_rf0core += deadtime_rf0core;
 	
@@ -2557,13 +2537,6 @@ STATUS pulsegen( void )
 	SLICESELZ(rf0, tmploc + pw_gzrf0a, 3200, (opslthick + opslspace) * opslquant * SE_factor * zoom_fraction, 90.0, 2, 1, loggrd);
 	fprintf(stderr, "\tstart: %dus, ", tmploc);
 	tmploc += pw_gzrf0a + pw_gzrf0 + pw_gzrf0d; /* end time for rf2 pulse */
-	fprintf(stderr, " end: %dus\n", tmploc);
-		
-	fprintf(stderr, "pulsegen(): generating gzrf0r (slab-select refocuser gradient)...\n");
-	tmploc += pgNObuffertime; /* start time for gzrf0r */
-	TRAPEZOID(ZGRAD, gzrf0r, tmploc + pw_gzrf0ra, 3200, 0, loggrd);
-	fprintf(stderr, "\tstart: %dus, ", tmploc);
-	tmploc += pw_gzrf0ra + pw_gzrf0r + pw_gzrf0rd; /* end time for gzrf0 pulse */
 	fprintf(stderr, " end: %dus\n", tmploc);
 	tmploc += pgNObuffertime; /* buffer */
 

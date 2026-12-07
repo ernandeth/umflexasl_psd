@@ -4531,7 +4531,7 @@ int genspiral() {
 
 		// write out the whole trajectory for testing
 		fprintf(fID_ktraj_all, "%f \t%f \t%f\n", kxn, kyn, kzmax);
-		
+
 		// write trajectory during the readout only - for reconstruction
 		if (n > acq_offset-1 && n < acq_offset + acq_len)
 			fprintf(fID_ktraj, "%f \t%f \t%f\n", kxn, kyn, kzmax);		
@@ -4539,6 +4539,7 @@ int genspiral() {
 
 	fclose(fID_ktraj);
 	fclose(fID_ktraj_all);
+	fclose(fID_grad_all);
 	
 	free(gx);
 	free(gy);

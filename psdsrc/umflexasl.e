@@ -4303,6 +4303,7 @@ int genspiral() {
 
 	FILE *fID_ktraj = fopen("ktraj.txt", "w");
 	FILE *fID_ktraj_all = fopen("ktraj_all.txt", "w");
+	FILE *fID_grad_all = fopen("grad_all.txt", "w");
 
 	/* declare waveform sizes */
 	int n_vds, n_rmp; /* spiral-out, ramp-down, rewind */
@@ -4524,9 +4525,13 @@ int genspiral() {
 		/* convert gradients to integer units */
 		Gx[n] = 2*round(MAX_PG_WAMP/XGRAD_max * gx[n] / 2.0);
 		Gy[n] = 2*round(MAX_PG_WAMP/YGRAD_max * gy[n] / 2.0);
-	
+
+		// write out the whole grads for testing
+		fprintf(fID_grad_all, "%f \t%f \t%f\n", gx[n], gy[n], 0.0);
+
 		// write out the whole trajectory for testing
 		fprintf(fID_ktraj_all, "%f \t%f \t%f\n", kxn, kyn, kzmax);
+		
 		// write trajectory during the readout only - for reconstruction
 		if (n > acq_offset-1 && n < acq_offset + acq_len)
 			fprintf(fID_ktraj, "%f \t%f \t%f\n", kxn, kyn, kzmax);		

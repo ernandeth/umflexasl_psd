@@ -4415,7 +4415,7 @@ int genspiral() {
 	
 	// calculate the average number of points in a single turn.  We will use that number 
 	// and assume its slow enough 
-	n_rmp = (int)(n_vds / nturns / vds_acc1);
+	n_rmp = 4*(int)(n_vds / nturns / vds_acc1);
 
 	/* time it takes to go back to zero in a straight line at max slew*/
 	//n_rmp = kmax/gam/dt/SLEWMAX;

@@ -4305,16 +4305,19 @@ int genspiral() {
 	FILE *fID_ktraj_all = fopen("ktraj_all.txt", "w");
 
 	/* declare waveform sizes */
-	int n_vds, n_rmp, n_rwd; /* spiral-out, ramp-down, rewind */
+	int n_vds, n_rmp; /* spiral-out, ramp-down, rewind */
 	int n_sprl; /* total pts in spiral */
+	int nturns; // number of turns in the spiral (average)
 	int n;
 
 	/* declare gradient waveforms */
-	float *gx_vds, *gx_rmp, *gx_rwd;
-	float *gy_vds, *gy_rmp, *gy_rwd;
-	float *gx_sprli, *gx_sprlo, *gx_tmp;
-	float *gy_sprli, *gy_sprlo, *gy_tmp;
+	float *gx_vds , *gy_vds;
+	float *kx_vds, *kx_rmp;
+	float *ky_vds, *ky_rmp;
+	float *kx_sprli, *kx_sprlo; 
+	float *ky_sprli, *ky_sprlo; 
 	float *gx, *gy;
+	float *kx, *ky;
 
 	/* declare constants */
 	float F[3]; /* FOV coefficients (cm, cm^2, cm^3) */
@@ -4324,11 +4327,13 @@ int genspiral() {
 	float kzmax = (spi_mode == 0) * (float)(kz_acc * opetl * opnshots) / ((float)opfov/10.0) / 2.0; /* max kz radius (1/cm), 0 if SPI */
 
 	/* declare temporary variables */
-	float gx_area, gy_area;
-	float tmp_area, tmp_a;
-	int tmp_pwa, tmp_pw, tmp_pwd;
+	//float gx_area, gy_area;
+	//float tmp_area, tmp_a;
+	//int tmp_pwa, tmp_pw, tmp_pwd;
 	float kxn, kyn;
-	
+	float kxmax, kymax, kmax;
+	float f,  phi;
+
 	/* calculate FOV coefficients */
 	/* these calculations are a bit suspect 
 	F0 = 1.1*(1.0/vds_acc1 / (float)narms * (float)opfov / 10.0);
@@ -4355,13 +4360,17 @@ int genspiral() {
 
 	/* generate the vd-spiral out gradients */	
 	calc_vds(SLEWMAX, GMAX, dt, dt, 1, F, 2, kxymax, MAXWAVELEN, &gx_vds, &gy_vds, &n_vds);
+	
+//////////////////////////////////////////////////////////////////////////////////////////////////
+//  replacing the rampdown and rewinder with a spiral rampdown rewinder
 
-	/* calculate gradient ramp-down N. of points*/
+	/* 
+	//calculate gradient ramp-down N. of points
 	n_rmp = ceil(fmax(fabs(gx_vds[n_vds - 1]), fabs(gy_vds[n_vds - 1])) / SLEWMAX / dt);
 	
-	/* the ramp down may be too fast - lots of gradient errors.  slowing it down here */
+	// the ramp down may be too fast - lots of gradient errors.  slowing it down here 
 	n_rmp *=2;
-	/* more!*/
+	// more!
 	n_rmp *=2;
 
 	gx_rmp = (float *)malloc(n_rmp*sizeof(float));
@@ -4373,9 +4382,9 @@ int genspiral() {
 
 	gx_area = 1e6 * dt * (fsumarr(gx_vds, n_vds) + fsumarr(gx_rmp, n_rmp));
 	gy_area = 1e6 * dt * (fsumarr(gy_vds, n_vds) + fsumarr(gy_rmp, n_rmp));
-	tmp_area = fmax(fabs(gx_area), fabs(gy_area)); /* get max abs area */
+	tmp_area = fmax(fabs(gx_area), fabs(gy_area)); // get max abs area 
 
-	/* calculate optimal trapezoid kspace rewinder */
+	// calculate optimal trapezoid kspace rewinder 
 	amppwgrad(tmp_area, GMAX, 0, 0, ZGRAD_risetime, 0, &tmp_a, &tmp_pwa, &tmp_pw, &tmp_pwd);
 	n_rwd = ceil((float)(tmp_pwa + tmp_pw + tmp_pwd)/(float)GRAD_UPDATE_TIME);
 	gx_rwd = (float *)malloc(n_rwd*sizeof(float));
@@ -4385,71 +4394,142 @@ int genspiral() {
 		gy_rwd[n] = -gy_area/tmp_area*tmp_a*trap(n*1e6*dt,0.0,tmp_pwa,tmp_pw);
 	}
 
-	/* calculate total points in spiral + rewinder */
+	/calculate total points in spiral + rewinder 
 	n_sprl = n_vds + n_rmp + n_rwd;
-	gx_sprlo = (float *)malloc(n_sprl*sizeof(float));
-	gy_sprlo = (float *)malloc(n_sprl*sizeof(float));
-	gx_sprli = (float *)malloc(n_sprl*sizeof(float));
-	gy_sprli = (float *)malloc(n_sprl*sizeof(float));
 
-	/* concatenate gradients to form spiral out */
-	gx_tmp = (float *)malloc((n_vds + n_rmp)*sizeof(float));
-	gy_tmp = (float *)malloc((n_vds + n_rmp)*sizeof(float));
-	catArray(gx_vds, n_vds, gx_rmp, n_rmp, 0, gx_tmp);
-	catArray(gy_vds, n_vds, gy_rmp, n_rmp, 0, gy_tmp);
-	catArray(gx_tmp, n_vds + n_rmp, gx_rwd, n_rwd, 0, gx_sprlo);
-	catArray(gy_tmp, n_vds + n_rmp, gy_rwd, n_rwd, 0, gy_sprlo);
-	free(gx_tmp);
-	free(gy_tmp);
+	*/
+	//////////////////////////////////////////////////////////////////////////////////////////////////
+	// New Approach :  one more turn of the spiral with its radius decreasing monotonically to zero
+	// the number of points (duration pf ramp down) is determined by how far out we were in k-space
 
-	/* reverse the gradients to form spiral in */
-	reverseArray(gx_sprlo, n_sprl, gx_sprli);
-	reverseArray(gy_sprlo, n_sprl, gy_sprli);
+	// calc. kx_max and ky_max, etc.   
+	kxmax = gam * dt *  fsumarr(gx_vds, n_vds);
+	kymax = gam * dt *  fsumarr(gy_vds, n_vds);
+	kmax = sqrt(kxmax*kxmax + kymax*kymax);
+	phi = atan2(kymax, kxmax);
+	fprintf(stderr, "genspiral(): kxmax=%f, kymax=%f, **\n", kxmax, kymax);
+	
+	// calculate how many turns were taken by the spiral - assuming not variable density
+	nturns = opxres/narms;
+	if (nturns<=0) nturns=1;
+	
+	// calculate the average number of points in a single turn.  We will use that number 
+	// and assume its slow enough 
+	n_rmp = (int)(n_vds / nturns / vds_acc1);
 
-	// if ((ro_type == 2) || (force_spiral_out==1)) { /* SPGR - spiral out */
+	/* time it takes to go back to zero in a straight line at max slew*/
+	//n_rmp = kmax/gam/dt/SLEWMAX;
 
-	if (spiral_out_mode == 1)  {    /* spiral out only */
+	// calculate total points in spiral + rewinder */
+	n_sprl = n_vds + n_rmp ;
+	
+
+	fprintf(stderr, "\ngenspiral(): new rampdown/rewinder  n_vds=%d, n_rmp=%d, nturns = %d\n",n_vds, n_rmp, nturns);
+
+	kx_rmp = (float *)malloc(n_rmp*sizeof(float));
+	ky_rmp = (float *)malloc(n_rmp*sizeof(float));
+	
+	kx_vds = (float *)malloc(n_vds*sizeof(float));
+	ky_vds = (float *)malloc(n_vds*sizeof(float));
+
+	kx_sprlo = (float *)malloc(n_sprl*sizeof(float));
+	ky_sprlo = (float *)malloc(n_sprl*sizeof(float));
+
+	kx_sprli = (float *)malloc(n_sprl*sizeof(float));
+	ky_sprli = (float *)malloc(n_sprl*sizeof(float));
+	
+	/* calc. k-space traj from grads - (integrate) */
+	kx_vds[0] = 0.0;
+	ky_vds[0] = 0.0;
+	for (n = 1; n < n_vds; n++) {
+		kx_vds[n] = kx_vds[n-1] + gam * gx_vds[n] * dt;
+		ky_vds[n] = ky_vds[n-1] + gam * gy_vds[n] * dt;
+	}
+
+	
+	// Calculate k-space rewinder : half turn of a spiral to rewind
+	for (n = 0; n < n_rmp; n++) {
+		f = float(n)/float(n_rmp);
+		kx_rmp[n_rmp-n-1] = -(f) * kmax * cos(f*M_PI - phi)  ;
+		ky_rmp[n_rmp-n-1] =  (f) * kmax * sin(f*M_PI - phi) ;
+	}
+	
+	// concat the ramp to the spiral out
+	catArray(kx_vds, n_vds, kx_rmp, n_rmp, 0, kx_sprlo);
+	catArray(ky_vds, n_vds, ky_rmp, n_rmp, 0, ky_sprlo);
+
+	/* reverse the gradients to form spiral in - Note the phase shift*/
+	reverseArray(kx_sprlo, n_sprl, kx_sprli);
+	reverseArray(ky_sprlo, n_sprl, ky_sprli);
+	for(n=0; n<n_sprl; n++){
+		kx_sprli[n] = -kx_sprli[n];
+		ky_sprli[n] = -ky_sprli[n];
+	}
+
+	if (spiral_out_mode == 1)  {    
+		/* spiral out only */
+		
 		/* calculate window lengths */
 		grad_len = nnav + n_sprl;
 		acq_len = nnav + n_vds;
 		acq_offset = 0;
 
+		kx = (float *)malloc(grad_len*sizeof(float));
+		ky = (float *)malloc(grad_len*sizeof(float));
 		gx = (float *)malloc(grad_len*sizeof(float));
 		gy = (float *)malloc(grad_len*sizeof(float));
 	
 		/* zero-pad with navigators */
-		catArray(gx_sprlo, 0, gx_sprlo, n_sprl, nnav, gx);
-		catArray(gy_sprlo, 0, gy_sprlo, n_sprl, nnav, gy);
+		catArray(kx_sprlo, 0, kx_sprlo, n_sprl, nnav, kx);
+		catArray(ky_sprlo, 0, ky_sprlo, n_sprl, nnav, ky);
 	}
 	else { /*  spiral in-out */
 		
 		/* calculate window lengths */
-		grad_len = 2*(n_rmp + n_rwd + n_vds) + nnav;
+		grad_len = 2*n_sprl + nnav;
 		acq_len = 2*n_vds + nnav;
-		acq_offset = n_rwd + n_rmp;
-		
+		acq_offset = n_rmp;
+
+		kx = (float *)malloc(grad_len*sizeof(float));
+		ky = (float *)malloc(grad_len*sizeof(float));
 		gx = (float *)malloc(grad_len*sizeof(float));
 		gy = (float *)malloc(grad_len*sizeof(float));
-		
-		/* concatenate and zero-pad the spiral in & out waveforms */
-		catArray(gx_sprli, n_sprl, gx_sprlo, n_sprl, nnav, gx);
-		catArray(gy_sprli, n_sprl, gy_sprlo, n_sprl, nnav, gy);
+
+		/* concatenate and zero-pad the spiral in & out waveforms with navs in between 
+		Note the switch so that then in and out spirals interleave*/
+		catArray(kx_sprli, n_sprl, kx_sprlo, n_sprl, nnav, kx);
+		catArray(ky_sprli, n_sprl, ky_sprlo, n_sprl, nnav, ky);
 	}
 
-	/* integrate gradients to calculate kspace */
+
+	// calc. gradient waveforms for spiral out
+	for(n=0; n<grad_len-1 ; n++){
+		gx[n] = (kx[n+1] - kx[n])/dt/gam;
+		gy[n] = (ky[n+1] - ky[n])/dt/gam;
+	}
+	gx[grad_len-1] = 0.0;
+	gy[grad_len-1] = 0.0;
+	
+//////////////////////////////////////////////////////////////////////////////////////////////////
+
+	/* Now re calculate kx and ky
+	 - integrate gradients to calculate kspace trajerctory for recon. */
 	kxn = 0.0;
 	kyn = 0.0;
 	for (n = 0; n < grad_len; n++) {
 		/* integrate gradients */
 		kxn += gam * gx[n] * dt;
 		kyn += gam * gy[n] * dt;
-		if (n > acq_offset-1 && n < acq_offset + acq_len)
-			fprintf(fID_ktraj, "%f \t%f \t%f\n", kxn, kyn, kzmax);
-		fprintf(fID_ktraj_all, "%f \t%f \t%f\n", kxn, kyn, kzmax);
-		
+
 		/* convert gradients to integer units */
 		Gx[n] = 2*round(MAX_PG_WAMP/XGRAD_max * gx[n] / 2.0);
 		Gy[n] = 2*round(MAX_PG_WAMP/YGRAD_max * gy[n] / 2.0);
+	
+		// write out the whole trajectory for testing
+		fprintf(fID_ktraj_all, "%f \t%f \t%f\n", kxn, kyn, kzmax);
+		// write trajectory during the readout only - for reconstruction
+		if (n > acq_offset-1 && n < acq_offset + acq_len)
+			fprintf(fID_ktraj, "%f \t%f \t%f\n", kxn, kyn, kzmax);		
 	}
 
 	fclose(fID_ktraj);
@@ -4457,7 +4537,20 @@ int genspiral() {
 	
 	free(gx);
 	free(gy);
+	free(kx_rmp);
+	free(ky_rmp);
+	free(kx_vds);
+	free(ky_vds);
+	free(kx);
+	free(ky);
+	free(kx_sprlo);
+	free(ky_sprlo);
+	free(kx_sprli);
+	free(ky_sprli);
 	
+
+	fprintf(stderr, "genspiral(): n_vds=%d, n_rmp=%d, Nturns = %d, n_sprl=%d,  grad_len=%d  **\n",
+					n_vds, n_rmp, nturns, n_sprl, grad_len);
 	return SUCCESS;
 }
 

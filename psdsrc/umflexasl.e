@@ -4494,12 +4494,18 @@ int genspiral() {
 		dgy = gy_rmp[n] - gyn;
 		
 		// check slew rate limit - fraction of slew rate
-		fslewx = SLEWMAX / abs(dgx/dt)  ;
-		fslewy = SLEWMAX / abs(dgy/dt) ;
+		// and adjust the gradient accordingly
+		fslewx = abs(dgx/dt) / SLEWMAX ;
+		fslewy = abs(dgy/dt) / SLEWMAX;
 
+		if ( fmax(slewx, slewy) > 1 ){
+			dgx /= fmin(fslewx, fslewy);
+			dgy /= fmin(fslwex, fslewy);
+		}
 		// Next ALLOWED gradient step in the direction of the target
-		gx_rmp[n] = gxn +  dgx;// * fmin(fslewx, fslewy);
-		gy_rmp[n] = gyn +  dgy;// * fmin(fslewx, fslewy);
+		gx_rmp[n] = gxn +  dgx;
+		gy_rmp[n] = gyn +  dgy;
+		
 
 		// compute the new k-space location with the slew-limited  gradient
 		kx_rmp[n] = kxn + gam * gx_rmp[n] * dt;

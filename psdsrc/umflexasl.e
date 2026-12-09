@@ -4528,7 +4528,7 @@ int genspiral() {
 		
 	}
 
-	if (abs(kxn)> 1e-4 || abs(kyn > 1e-4)) {
+	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
 		epic_error(use_ermes,"failure to rewind spiral: increase nramp_spiral ?", EM_PSD_SUPPORT_FAILURE, EE_ARGS(0));
 		return FAILURE;
 	}

@@ -4498,9 +4498,9 @@ int genspiral() {
 		fslewx = abs(dgx/dt) / SLEWMAX ;
 		fslewy = abs(dgy/dt) / SLEWMAX;
 
-		if ( fmax(slewx, slewy) > 1 ){
-			dgx /= fmin(fslewx, fslewy);
-			dgy /= fmin(fslwex, fslewy);
+		if ( fmax(fslewx, fslewy) > 1 ){
+			dgx /= fmax(fslewx, fslewy);
+			dgy /= fmax(fslewx, fslewy);
 		}
 		// Next ALLOWED gradient step in the direction of the target
 		gx_rmp[n] = gxn +  dgx;

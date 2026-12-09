@@ -214,6 +214,7 @@ int kill_grads = 0 with {0, 1, 0, VIS, "option to turn off readout gradients",};
 
 /* Trajectory cvs */
 int nnav = 50 with {0, 1000, 250, VIS, "number of navigator points in spiral",};
+int nramp_spiral = 500 with {100, 1000, 250, VIS, "number of points for spiral rampdown/rewind",};
 int narms = 1 with {1, 1000, 1, VIS, "number of spiral arms - in SOS, this is interleaves/shots",};
 int spi_mode = 2 with {0, 4, 0, VIS, "SOS (0), TGA (1), 3DTGA (2) rotmats from File (3) traj AND rotmats from file (4)",};
 int grad_id = 13; /* file ID for arbitrary gradients and rotation matrices*/
@@ -4367,7 +4368,7 @@ int genspiral() {
 	calc_vds(SLEWMAX, GMAX, dt, dt, 1, F, 2, kxymax, MAXWAVELEN, &gx_vds, &gy_vds, &n_vds);
 	
 //////////////////////////////////////////////////////////////////////////////////////////////////
-//  replacing the rampdown and rewinder with a spiral rampdown rewinder
+//  replacing the rampdown and rewinder with a single waveform
 
 	/* 
 	//calculate gradient ramp-down N. of points
@@ -4414,23 +4415,23 @@ int genspiral() {
 	phi = atan2(kymax, kxmax);
 	fprintf(stderr, "(*) genspiral(): kxmax=%f, kymax=%f, \n", kxmax, kymax);
 	
+	// HOw many ponts needed to ramp down?
 	// calculate how many turns were taken by the spiral - assuming not variable density
-	nturns = opxres/narms;
-	if (nturns<=0) nturns=1;
-	
 	// calculate the average number of points in a single turn.  We will use that number 
 	// and assume its slow enough 
-	n_rmp = 8*(int)(n_vds / nturns / vds_acc1);
+	nturns = opxres/narms;
+	if (nturns<=0) nturns=1;
+	n_rmp = 8*(int)(n_vds / nturns * vds_acc1);
 
-	/* time it takes to go back to zero in a straight line at max slew*/
-	//n_rmp = kmax/gam/dt/SLEWMAX;
+	/* Alternate method for n_ramp : time it takes to go back to zero in a straight line at max slew, divided by 3 circles*/
+	//n_rmp = (int)(kmax/gam/dt/SLEWMAX * 1e6 );
+	//n_rmp /= (6.0*M_PI);
+
+	n_rmp = nramp_spiral;
 
 	// calculate total points in spiral + rewinder */
 	n_sprl = n_vds + n_rmp ;
 	
-
-	fprintf(stderr, "(*) genspiral(): new rampdown/rewinder  n_vds=%d, n_rmp=%d, nturns = %d \n",n_vds, n_rmp, nturns);
-
 	gx_rmp = (float *)malloc(n_rmp*sizeof(float));
 	gy_rmp = (float *)malloc(n_rmp*sizeof(float));
 	
@@ -4456,11 +4457,13 @@ int genspiral() {
 
 	
 	// Calculate k-space rewinder : half turn of a spiral to rewind
+	/*	
 	for (n = 0; n < n_rmp; n++) {
 		f = float(n)/float(n_rmp);
 		kx_rmp[n_rmp-n-1] = -(f) * kmax * cos(f*M_PI - phi)  ;
 		ky_rmp[n_rmp-n-1] =  (f) * kmax * sin(f*M_PI - phi) ;
 	}
+	*/	
 	
 	// Alternative k-space rewinder  calculation.  
 	// Note that I allocated n_rmp points for thie buffer
@@ -4474,13 +4477,15 @@ int genspiral() {
 	for (n = 0; n < n_rmp; n++) {
 		// calculate the next point in a new spiral that starts 
 		// from the current point 
-		// to the center with a new starting point
-		f = float(n+1)/float(n_rmp);
-		kx_target =  (1-f) * kr * cos(f*M_PI + phi)  ;
-		ky_target =  (1-f) * kr * sin(f*M_PI + phi) ;
+		f = float(n+1)/float(n_rmp-2);
+		kx_target =  (1-f) * kr * cos(f*M_PI*2.0 + phi)  ;
+		ky_target =  (1-f) * kr * sin(f*M_PI*2.0 + phi) ;
 		
-		//if (n <5) fprintf(stderr, "\nk-space target point  %f, %f " , kx_target, ky_target );
-
+		// make sure we end back at the center
+		if (n > n_rmp-3){
+			kx_target = 0.0;
+			ky_target = 0.0;
+		}
 		// step to the next point in spiral:
 		dkx = kx_target - kxn;
 		dky = ky_target - kyn;
@@ -4515,9 +4520,6 @@ int genspiral() {
 		//kr = sqrt(kx_rmp[n]*kx_rmp[n]  + ky_rmp[n]*ky_rmp[n]);
 		//phi = atan2(ky_rmp[n], kx_rmp[n]);
 
-		if (n<5) fprintf(stderr, "\n%d\t Slew Frac: %f, %f \t Gradient: %f, %f \t K-loc: %f, %f \t Target: %f, %f",
-						n,fslewx, fslewy, gxn, gyn, kxn, kyn, kx_target, ky_target );
-
 		// update the current kspace lcoation and current gradient
 		kxn = kx_rmp[n];
 		kyn = ky_rmp[n];
@@ -4525,6 +4527,13 @@ int genspiral() {
 		gyn = gy_rmp[n];
 		
 	}
+
+	if (abs(kxn)> 1e-4 || abs(kyn > 1e-4)) {
+		epic_error(use_ermes,"failure to rewind spiral: increase nramp_spiral ?", EM_PSD_SUPPORT_FAILURE, EE_ARGS(0));
+		return FAILURE;
+	}
+	gx_rmp[n_rmp-1] = 0.0;
+	gy_rmp[n_rmp-1] = 0.0;
 	
 	// concat the ramp to the spiral out
 	catArray(kx_vds, n_vds, kx_rmp, n_rmp, 0, kx_sprlo);
@@ -4628,7 +4637,7 @@ int genspiral() {
 	free(ky_sprli);
 	
 
-	fprintf(stderr, "\n End of genspiral(): n_vds=%d, n_rmp=%d, Nturns = %d, n_sprl=%d,  grad_len=%d  **\n",
+	fprintf(stderr, "\n(*) End of genspiral(): n_vds=%d, n_rmp=%d, Nturns = %d, n_sprl=%d,  grad_len=%d  **\n",
 					n_vds, n_rmp, nturns, n_sprl, grad_len);
 	return SUCCESS;
 }

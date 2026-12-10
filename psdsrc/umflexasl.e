@@ -4362,7 +4362,7 @@ int genspiral() {
 	F[1] = F1;
 	F[2] = F2;
 	
-	fprintf(stderr, "genspiral(): mode: %d,  FOV coefficients are %0.2f %0.2f\n", spiral_out_mode, F0, F1);
+	fprintf(stderr, "(*) genspiral(): mode: %d,  FOV coefficients are %0.2f %0.2f\n", spiral_out_mode, F0, F1);
 
 	/* generate the vd-spiral out gradients */	
 	calc_vds(SLEWMAX, GMAX, dt, dt, 1, F, 2, kxymax, MAXWAVELEN, &gx_vds, &gy_vds, &n_vds);
@@ -4529,7 +4529,7 @@ int genspiral() {
 	}
 
 	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
-		fprintf(stderr,"genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \nincrease nramp_spiral ? ", kxn, kyn);
+		fprintf(stderr,"(*) genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \n-->increase nramp_spiral ? ", kxn, kyn);
 	}
 	gx_rmp[n_rmp-1] = 0.0;
 	gy_rmp[n_rmp-1] = 0.0;
@@ -4636,7 +4636,7 @@ int genspiral() {
 	free(ky_sprli);
 	
 
-	fprintf(stderr, "\n(*) End of genspiral(): n_vds=%d, n_rmp=%d, Nturns = %d, n_sprl=%d,  grad_len=%d  **\n",
+	fprintf(stderr, "\n(*) End of genspiral(): n_vds=%d, n_rmp=%d, Nturns = %d, n_sprl=%d,  grad_len=%d  \n\n",
 					n_vds, n_rmp, nturns, n_sprl, grad_len);
 	return SUCCESS;
 }

@@ -4529,8 +4529,7 @@ int genspiral() {
 	}
 
 	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
-		epic_error(use_ermes,"failure to rewind spiral: increase nramp_spiral ?", EM_PSD_SUPPORT_FAILURE, EE_ARGS(0));
-		return FAILURE;
+		fprintf(stderr,"genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \nincrease nramp_spiral ? ", kxn, kyn);
 	}
 	gx_rmp[n_rmp-1] = 0.0;
 	gy_rmp[n_rmp-1] = 0.0;

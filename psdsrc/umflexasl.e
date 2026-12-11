@@ -4566,8 +4566,8 @@ int genspiral() {
 	else { /*  spiral in-out */
 		
 		/* calculate window lengths */
-		grad_len = 2*n_sprl + nnav +2*n_rmp;
-		acq_len = 2*n_vds + nnav;
+		grad_len = 2*n_sprl + nnav ;
+		acq_len = 2*n_sprl + nnav;
 		acq_offset = 0;
 
 		kx = (float *)malloc(grad_len*sizeof(float));

@@ -4351,8 +4351,9 @@ int genspiral() {
 	.... Let's try something simpler */
 	F0 = vds_acc0 * (float)opfov/10.0 / (float)narms ;
 	F1 =(vds_acc1 * (float)opfov/10.0 / (float)narms - F0) / kxymax  ; 
-	F2 = 0;
+	F2 = 0.0;
 	
+
 	if (spiral_out_mode == 0){ /* spiral in-out case */
 		F0 /= 2;
 		F1 /= 2;
@@ -4365,7 +4366,7 @@ int genspiral() {
 	fprintf(stderr, "(*) genspiral(): mode: %d,  FOV coefficients are %0.2f %0.2f\n", spiral_out_mode, F0, F1);
 
 	/* generate the vd-spiral out gradients */	
-	calc_vds(SLEWMAX, GMAX, dt, dt, 1, F, 2, kxymax, MAXWAVELEN, &gx_vds, &gy_vds, &n_vds);
+	calc_vds(SLEWMAX, GMAX, dt, dt, 1, F, 3, kxymax, MAXWAVELEN, &gx_vds, &gy_vds, &n_vds);
 	
 //////////////////////////////////////////////////////////////////////////////////////////////////
 //  replacing the rampdown and rewinder with a single waveform
@@ -4530,6 +4531,9 @@ int genspiral() {
 
 	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
 		fprintf(stderr,"(*) genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \n-->increase nramp_spiral ? ", kxn, kyn);
+		epic_error(use_ermes,"genspiral(): Failure to rewind spiral properly? -->increase nramp_spiral ? ",
+					EM_PSD_SUPPORT_FAILURE,1, STRING_ARG,"genspiral");
+		return FAILURE;
 	}
 	gx_rmp[n_rmp-1] = 0.0;
 	gy_rmp[n_rmp-1] = 0.0;

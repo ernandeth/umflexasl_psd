@@ -311,6 +311,7 @@ int	min_dur_pcaslcore = 0;
 int	zero_CTL_grads = 0; /* option to use zero gradients for the control pulses */
 
 /* Declare core duration variables */
+int dur_bipolarcore = 0 with {0, , 0, INVIS, "duration of the BIPOLAR gradient core for V-spectrum or diffusion (us)",};
 int dur_presatcore = 0 with {0, , 0, INVIS, "duration of the ASL pre-saturation core (us)",};
 int dur_slabpresatcore = 0 with {0, , 0, INVIS, "duration of the ASL slab selective pre-saturation core (us)",};
 int dur_pcaslcore = 0 with {0, , 0, INVIS, "Duration of the PCASL core (us)",};
@@ -1264,7 +1265,10 @@ STATUS predownload( void )
 		vspectrum_grad = 0.0;
 		break;
 	}
-	
+	if (doVelSpectrum==4){
+		fprintf(stderr, "predownload(): doVelspectrum=4 -> setting the first bipolar gzvenc to 0.0\n");
+		vspectrum_grad = 0.0;
+	}
 	/* Update the asl prep pulse gradients */
 	a_prep1gradlbl = (prep1_id > 0) ? (prep1_gmax) : (0);
 	ia_prep1gradlbl = (int)ceil(a_prep1gradlbl / ZGRAD_max * (float)MAX_PG_WAMP);
@@ -1433,7 +1437,20 @@ STATUS predownload( void )
 
 	}
 
+	//----------------------------------------------------//
+	/* set durations for bipolar crushers 
+	these get used when using gradient echo and velocity spectrum case (dovelspectrum==4)*/
+	pw_gzvenc1 = 1000;
+	pw_gzvenc2 = 1000;
 
+	pw_gzvenc1a = 500;
+	pw_gzvenc1d = 500;
+	pw_gzvenc2a = 500;
+	pw_gzvenc2d = 500;
+	
+	//----------------------------------------------------//
+	
+	
 	/* Set the parameters for the spin echo rf1 kspace rewinder */
 
 	/* Set the parameters for the crusher gradients */
@@ -1751,7 +1768,12 @@ STATUS predownload( void )
 			minesp += pgNObuffertime;
 			minesp += TIMESSI; /* inter-core time */
 			minesp += pw_gzrf1a + pw_gzrf1/2; /* 1st half of rf1 pulse */
-
+			if (doVelSpectrum==4){
+				// account for bipolar grandient
+				minesp += 3*pgNObuffertime;
+				minesp += 2*pw_gzvenc1 + 4*pw_gzvenc1a ;
+				minesp += TIMESSI; /* inter-core time */
+			}
 			/* calculate minimum TE (time from center of rf1 to beginning of readout pulse) */
 			minte += pw_gzrf1/2 + pw_gzrf1d; /* 2nd half of rf1 pulse */
 			minte += pgNObuffertime;	
@@ -1761,7 +1783,12 @@ STATUS predownload( void )
 			minte += (flowcomp_flag == 1 && spi_mode == 0)*(pw_gzfca + pw_gzfc + pw_gzfcd + pgNObuffertime); /* flow comp pre-phaser */
 			minte += (spi_mode == 0) * (pw_gzw1a + pw_gzw1 + pw_gzw1d + pgNObuffertime); /* SOS: z encode gradient */
 			minte += TIMESSI; /* inter-core time */
-			
+			if (doVelSpectrum==4){
+				// account for bipolar gradient
+				minte += 2*pw_gzvenc1 + 4*pw_gzvenc1a ;
+				minte += 3*pgNObuffertime;
+				minte += TIMESSI; /* inter-core time */
+			}
 			/* calculate deadtimes */
 			deadtime_rf0core = 1ms; /* no effect here */
 			deadtime1_seqcore = opte - minte;
@@ -1893,6 +1920,14 @@ STATUS predownload( void )
 	dur_pcaslcore += pw_gzpcaslref + pw_gzpcaslrefa + pw_gzpcaslrefd;
 	dur_pcaslcore += pcasl_buffertime;
 	dur_pcaslcore += deadtime_pcaslcore;
+
+	/* calculate duration of bipolar gradient core */
+	dur_bipolarcore = 0;
+	dur_bipolarcore += pgNObuffertime;
+	dur_bipolarcore += pw_gzvenc1 + 2*pw_gzvenc1a;
+	dur_bipolarcore += pgNObuffertime;
+	dur_bipolarcore += pw_gzvenc2 + 2*pw_gzvenc2a;
+	dur_bipolarcore += pgNObuffertime;
 
 	/* Calcualte the duration of prep1core */
 	dur_prep1core = 0;
@@ -2184,6 +2219,27 @@ STATUS pulsegen( void )
 	sspinit(psd_board_type);
 	int tmploc;	
 
+
+	/******************************** */
+	/* generate bipolar gradient core */
+	/******************************** */
+	fprintf(stderr, "pulsegen(): beginning pulse generation of bipolar gradient core (VENC)...\n");
+	tmploc = 0;
+	tmploc += pgNObuffertime;
+
+	TRAPEZOID(ZGRAD, gzvenc1, tmploc + pw_gzvenc1a, 500, 0, loggrd);
+	tmploc += 2*pw_gzvenc1a + pw_gzvenc1;
+	tmploc += pgNObuffertime;
+
+	TRAPEZOID(ZGRAD, gzvenc2, tmploc + pw_gzvenc2a, 500, 0, loggrd);
+	tmploc += 2*pw_gzvenc2a + pw_gzvenc2;
+	tmploc += pgNObuffertime;
+	
+	fprintf(stderr, "pulsegen(): finalizing bipolar gradient core (VENC)...\n");
+	fprintf(stderr, "\t(tmploc = %dus)\n", tmploc);
+	SEQLENGTH(bipolarcore, dur_bipolarcore, bipolarcore);
+	fprintf(stderr, "\tDone.\n");
+	
 	/*********************************/
 	/* Generate PCASL core */
 	/*********************************/	
@@ -3173,6 +3229,24 @@ int play_rf1(int phs) {
 	settrigger(TRIG_INTERN, 0);
 	ttotal += dur_rf1core + TIMESSI;
 
+	/* Option to play a bipolar gradient for diffusion or velocity encoding */
+	if (doVelSpectrum==4){
+		fprintf(stderr, "playing a bipolar gradient pulse for diffusion/velocity encoding");
+		
+		/* select the right orientation (rotmat)*/
+		setrotate(prep_rotmat, 0);
+
+		/* execute bipolar gradient*/
+		boffset(off_bipolarcore);
+		startseq(0, MAY_PAUSE);
+		settrigger(TRIG_INTERN, 0);
+
+		/* reset the orientation (rotmat)*/
+		setrotate(rotmat0, 0);
+
+		ttotal += dur_bipolarcore + TIMESSI;
+	}
+
 	return ttotal;	
 }
 
@@ -3492,10 +3566,10 @@ int write_scan_info() {
 
 	if(doVelSpectrum){
 		fprintf(finfo, "Collecting Velocity Spectrum:\n");
-		fprintf(finfo, "\t%-50s%20d\n", "VS Type (FTVS phase(1) BIR8 venc(2) BIR8 venc pos.(3) Bipolar(4))", doVelSpectrum); 
+		fprintf(finfo, "\t%-50s%20d\n", "VS Type (FTVS phase(1) BIR8 venc(2) BIR8 venc - positive(3) Bipolar(4))", doVelSpectrum); 
 		fprintf(finfo, "\t%-50s%20d\n", "N. frames per encode/target_velocity", vspectrum_Navgs);
 		fprintf(finfo, "\t%-50s%20f\n", "Velocity target increments (cm/s) if VS type 1", vel_target_incr); 
-		fprintf(finfo, "\t%-50s%20f\n", "Velocity encoding Grad increments (G/cm) if VS type 2", prep2_delta_gmax); 
+		fprintf(finfo, "\t%-50s%20f\n", "Velocity encoding Grad increments (G/cm) if VS type 2 or 3", prep2_delta_gmax); 
 	}
 
 	fclose(finfo);
@@ -3957,6 +4031,13 @@ STATUS scan( void )
 				break;
 		}
 
+		if (doVelSpectrum==4 && framen >= nm0frames){
+			fprintf(stderr, "\nscan():Encoding velocity spectrum Avgs. counter: %d \n", vspectrum_rep); 
+			if (vspectrum_rep == vspectrum_Navgs)
+			{
+
+			}
+		}
 		/* PCASL phase calibration
 		-------------------------------------------------
 		if we want to calibrate the phase correction to correct for off-resonance
@@ -4562,7 +4643,6 @@ int genspiral() {
 
 	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
 		fprintf(stderr,"(*) genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \n-->increase nramp_spiral ? ", kxn, kyn);
-		//epic_error(use_ermes,"genspiral(): Failure to rewind spiral properly? -->increase nramp_spiral ? ", EM_PSD_SUPPORT_FAILURE,1, STRING_ARG,"genspiral");
 	}
 	fprintf(stderr,"(*) genspiral(): Last K - point is at %f, %f \n ", kxn, kyn);
 	fprintf(stderr,"(*) genspiral(): Last G- point is at %f, %f (will force to zeros) \n ", gxn, gyn);

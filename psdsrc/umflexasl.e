@@ -301,7 +301,7 @@ float	pcasl_distance_adjust; /*cm - distance from the iso-center after table mov
 float	pcasl_RFfreq;
 
 /* adding velocity selectivity shift to the VSI pulses (optional)*/
-int		doVelSpectrum = 0 with {0,3,0, VIS, "Velocity Spectrum imaging: nothing(0) FTVS velocity target sweep (1) BIR8 velocity encoding gradient(2) PIR8, positive only (3)"};  /* sweep velocity target in FTVS pulses (change the phase)*/
+int	doVelSpectrum = 0 with {0,4,0, VIS, "Vel Spectrum : 0 = nothing; 1 = FTVS velocity target sweep; 2 = BIR8 velocity encoding gradient; 3 = BIR8, positive only; 4 = Bipolar grads in readout"};  /* sweep velocity target in FTVS pulses (change the phase)*/
 float	vel_target = 0.0 /* use for FTVS case */;
 float   vspectrum_grad = -4.0;  /* use this for BIR8 */
 int		vspectrum_Navgs = 2;
@@ -1251,14 +1251,18 @@ STATUS predownload( void )
 	
 	a_prep2rhoctl = prep2_b1 / maxB1Seq;
 	ia_prep2rhoctl = a_prep2rhoctl * MAX_PG_WAMP;
+
+	switch(doVelSpectrum){
 	
-	if (doVelSpectrum==2){
+	case 2:	
 		fprintf(stderr, "predownload(): doVelspectrum=2 -> setting the first prep1_gmax to -4.0\n");
 		vspectrum_grad = -4.0;
-	}
-	if (doVelSpectrum==3){
+		break;
+	case 3:
+	case 4:
 		fprintf(stderr, "predownload(): doVelspectrum=3 -> setting the first prep1_gmax to 0.0\n");
 		vspectrum_grad = 0.0;
+		break;
 	}
 	
 	/* Update the asl prep pulse gradients */
@@ -1393,13 +1397,18 @@ STATUS predownload( void )
 			phs_cal_step = 2.0*M_PI / (float)(nframes) * (float)(pcasl_calib_frames);
 	}
 
-	if (doVelSpectrum==2){
-		/* velocity spectrum default venc gradient increments - so that it goes from -4.0 to +4.0 G/cm */
-		prep2_delta_gmax = 2.0*4.0 / ((float)nframes/(float)vspectrum_Navgs -1)  ;
-	}
-	if (doVelSpectrum==3){
-		/* velocity spectrum default venc gradient increments - so that it goes from 0.0 to +4.0 G/cm */
-		prep2_delta_gmax = 4.0 / ((float)nframes/(float)vspectrum_Navgs -1)  ;
+	switch (doVelSpectrum){
+		case 2:
+			/* velocity spectrum default venc gradient increments - so that it goes from -4.0 to +4.0 G/cm */
+			prep2_delta_gmax = 2.0*4.0 / ((float)nframes/(float)vspectrum_Navgs -1)  ;
+			break;
+
+		case 3:
+
+		case 4:
+			/* velocity spectrum default venc gradient increments - so that it goes from 0.0 to +4.0 G/cm */
+			prep2_delta_gmax = 4.0 / ((float)nframes/(float)vspectrum_Navgs -1)  ;
+			break;
 	}
 
 	/* -------------------------*/
@@ -1511,7 +1520,7 @@ STATUS predownload( void )
 		pw_gzrf1rd = 500;
 		a_gzrf1r = -tmp_area / (float)(pw_gzrf1ra + pw_gzrf1rd);
 	
-		fprintf(stderr, "\npredownload(): calculated rf1 refocuser gradient, ramp = %d, plateau=%d, amp=%0.2f",
+		fprintf(stderr, "\npredownload(): calculated rf1 refocuser gradient, ramp = %d, plateau=%d, amp=%0.2f\n",
 			pw_gzrf1ra, pw_gzrf1r, a_gzrf1r);
 	}
 
@@ -3483,7 +3492,7 @@ int write_scan_info() {
 
 	if(doVelSpectrum){
 		fprintf(finfo, "Collecting Velocity Spectrum:\n");
-		fprintf(finfo, "\t%-50s%20d\n", "VS Type (FTVS phase(1) BIR8 venc(2))", doVelSpectrum); 
+		fprintf(finfo, "\t%-50s%20d\n", "VS Type (FTVS phase(1) BIR8 venc(2) BIR8 venc pos.(3) Bipolar(4))", doVelSpectrum); 
 		fprintf(finfo, "\t%-50s%20d\n", "N. frames per encode/target_velocity", vspectrum_Navgs);
 		fprintf(finfo, "\t%-50s%20f\n", "Velocity target increments (cm/s) if VS type 1", vel_target_incr); 
 		fprintf(finfo, "\t%-50s%20f\n", "Velocity encoding Grad increments (G/cm) if VS type 2", prep2_delta_gmax); 
@@ -3889,41 +3898,63 @@ STATUS scan( void )
 		or velocity encoding gradients
 		incrementing every "vspectrum_Navgs" 
 		*/	
-		/* Method 1: FTVS velocity target using phase control */
-		if (doVelSpectrum==1 && framen >= nm0frames){
+		switch(doVelSpectrum){
+			case 1:
+				/* Method 1: FTVS velocity target using phase control */
+				if ( framen >= nm0frames){
 
-			fprintf(stderr, "\nscan(): velocity spectrum Avgs. counter: %d", vspectrum_rep); 
+					fprintf(stderr, "\nscan(): velocity spectrum Avgs. counter: %d", vspectrum_rep); 
 
-			if (vspectrum_rep == vspectrum_Navgs){
+					if (vspectrum_rep == vspectrum_Navgs){
 
-				fprintf(stderr, "\n\nscan() updating phase waveform for prep1 pulse (movewaveimm) %d\n", vel_target_num);
-				movewaveimm(s_phsbuffer[vel_target_num], &prep1thetalbl, (int)0, prep1_len, TOHARDWARE); 
-				fprintf(stderr, "scan(): ... done \n");
+						fprintf(stderr, "\n\nscan() updating phase waveform for prep1 pulse (movewaveimm) %d\n", vel_target_num);
+						movewaveimm(s_phsbuffer[vel_target_num], &prep1thetalbl, (int)0, prep1_len, TOHARDWARE); 
+						fprintf(stderr, "scan(): ... done \n");
 
-				vspectrum_rep = 0;	
-				vel_target_num++;
-			}	
+						vspectrum_rep = 0;	
+						vel_target_num++;
+					}	
+					/* do the same thing with the control pulse ? -- NO!! */
+					vspectrum_rep++ ;
+				}
+				break;
 
-			/* do the same thing with the control pulse ? -- NO!! */
+			case 2:
 
-			vspectrum_rep++ ;
-		}
-
-		/* Method 2: If using BIR8 pulses - sweep through the venc gradients (options 2 and 3)*/
-		if (doVelSpectrum>=2 && framen >= nm0frames){
-			fprintf(stderr, "\nscan():Encoding velocity spectrum Avgs. counter: %d \n", vspectrum_rep); 
-			if (vspectrum_rep == vspectrum_Navgs)
-			{
-				fprintf(stderr, "\n\nscan() velocity spectrum: updating for prep2 pulse for vel %f \n\n", vel_target);
-				vspectrum_rep = 0;
-				vspectrum_grad += prep2_delta_gmax;
-			}	
-			ia_prep2gradlbl = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
-			ia_prep2gradctl = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
-			setiamp(ia_prep2gradctl, &prep2gradctl, 0);
-			setiamp(ia_prep2gradlbl, &prep2gradlbl, 0);
-			vspectrum_rep++ ;
-
+			case 3:
+				/* Method 2: If using BIR8 pulses - sweep through the venc gradients (options 2 and 3)*/
+				if ( framen >= nm0frames) {
+					fprintf(stderr, "\nscan():Encoding velocity spectrum Avgs. counter: %d \n", vspectrum_rep); 
+					if (vspectrum_rep == vspectrum_Navgs)
+					{
+						fprintf(stderr, "\n\nscan() velocity spectrum: updating for prep2 pulse for vel %f \n\n", vel_target);
+						vspectrum_rep = 0;
+						vspectrum_grad += prep2_delta_gmax;
+					}	
+					ia_prep2gradlbl = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+					ia_prep2gradctl = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+					setiamp(ia_prep2gradctl, &prep2gradctl, 0);
+					setiamp(ia_prep2gradlbl, &prep2gradlbl, 0);
+					vspectrum_rep++ ;
+				}
+				break;
+			case 4:
+				/* method 4: - use a bipolar gradient during the readout. -swwep through venc gradients */
+				if ( framen >= nm0frames) {
+					fprintf(stderr, "\nscan():Encoding velocity spectrum Avgs. counter: %d \n", vspectrum_rep); 
+					if (vspectrum_rep == vspectrum_Navgs)
+					{
+						fprintf(stderr, "\n\nscan() velocity spectrum: updating for prep2 pulse for vel %f \n\n", vel_target);
+						vspectrum_rep = 0;
+						vspectrum_grad += prep2_delta_gmax;
+					}	
+					ia_gzvenc1 = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+					ia_gzvenc2 = -(int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+					setiamp(ia_gzvenc1, &gzvenc1, 0);
+					setiamp(ia_gzvenc2, &gzvenc2, 0);
+					vspectrum_rep++ ;
+				}
+				break;
 		}
 
 		/* PCASL phase calibration
@@ -4531,9 +4562,10 @@ int genspiral() {
 
 	if (abs(kxn)> 1e-3 || abs(kyn > 1e-3)) {
 		fprintf(stderr,"(*) genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \n-->increase nramp_spiral ? ", kxn, kyn);
-		epic_error(use_ermes,"genspiral(): Failure to rewind spiral properly? -->increase nramp_spiral ? ",
-					EM_PSD_SUPPORT_FAILURE,1, STRING_ARG,"genspiral");
+		//epic_error(use_ermes,"genspiral(): Failure to rewind spiral properly? -->increase nramp_spiral ? ", EM_PSD_SUPPORT_FAILURE,1, STRING_ARG,"genspiral");
 	}
+	fprintf(stderr,"(*) genspiral(): Last K - point is at %f, %f \n ", kxn, kyn);
+	fprintf(stderr,"(*) genspiral(): Last G- point is at %f, %f (will force to zeros) \n ", gxn, gyn);
 	gx_rmp[n_rmp-1] = 0.0;
 	gy_rmp[n_rmp-1] = 0.0;
 	

@@ -4533,7 +4533,6 @@ int genspiral() {
 		fprintf(stderr,"(*) genspiral(): Failure to rewind spiral properly? Last point is at %f, %f \n-->increase nramp_spiral ? ", kxn, kyn);
 		epic_error(use_ermes,"genspiral(): Failure to rewind spiral properly? -->increase nramp_spiral ? ",
 					EM_PSD_SUPPORT_FAILURE,1, STRING_ARG,"genspiral");
-		return FAILURE;
 	}
 	gx_rmp[n_rmp-1] = 0.0;
 	gy_rmp[n_rmp-1] = 0.0;

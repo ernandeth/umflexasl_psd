@@ -301,14 +301,14 @@ float	pcasl_distance_adjust; /*cm - distance from the iso-center after table mov
 float	pcasl_RFfreq;
 
 /* adding velocity selectivity shift to the VSI pulses (optional)*/
-int	doVelSpectrum = 0 with {0,4,0, VIS, "Vel Spectrum : 0 = nothing; 1 = FTVS velocity target sweep; 2 = BIR8 velocity encoding gradient; 3 = BIR8, positive only; 4 = Bipolar grads in readout"};  /* sweep velocity target in FTVS pulses (change the phase)*/
+int		doVelSpectrum = 0 with {0,4,0, VIS, "Vel Spectrum : 0 = nothing; 1 = FTVS velocity target sweep; 2 = BIR8 velocity encoding gradient; 3 = BIR8, positive only; 4 = Bipolar grads in readout"};  /* sweep velocity target in FTVS pulses (change the phase)*/
 float	vel_target = 0.0 /* use for FTVS case */;
 float   vspectrum_grad = -4.0;  /* use this for BIR8 */
-int	vspectrum_Navgs = 2;
+int		vspectrum_Navgs = 2;
 float	vel_target_incr = 1.0;
 float   prep2_delta_gmax = 0.1 ;
-int	min_dur_pcaslcore = 0;
-int	zero_CTL_grads = 0; /* option to use zero gradients for the control pulses */
+int		min_dur_pcaslcore = 0;
+int		zero_CTL_grads = 0; /* option to use zero gradients for the control pulses */
 
 /* Declare core duration variables */
 int dur_bipolarcore = 0 with {0, , 0, INVIS, "duration of the BIPOLAR gradient core for V-spectrum or diffusion (us)",};
@@ -1266,7 +1266,7 @@ STATUS predownload( void )
 		break;
 	}
 	if (doVelSpectrum==4){
-		fprintf(stderr, "predownload(): doVelspectrum=4 -> setting the first bipolar gzBIP to 0.0\n");
+		fprintf(stderr, "predownload(): doVelspectrum=4 -> setting the first bipolar gzvenc to 0.0\n");
 		vspectrum_grad = 0.0;
 	}
 	/* Update the asl prep pulse gradients */
@@ -1554,20 +1554,21 @@ STATUS predownload( void )
 	pw_gzfca = tmp_pwa;
 	pw_gzfcd = tmp_pwd;
 	a_gzfc = -tmp_a;
-	
+
 	//------------------------------------------------------------------------------------//
 	/* set durations for bipolar crushers (hard coded for now)
 	these get used when using gradient echo and velocity spectrum case (dovelspectrum==4)*/
 	fprintf(stderr, "\n >>> predownload(): Setting BIPOLAR grad trapezoid widths ...\n");
-	pw_gzBIP1 = 1000;
-	pw_gzBIP2 = 1000;
+	pw_gzvenc1 = 1000;
+	pw_gzvenc2 = 1000;
+	// set ramp times to the time it takes to go from 0 to 4 G/cm at the max slew rate:
+	// make sure they are ints in 4 us increments.
+	pw_gzvenc1a = 4 * (int)floor((2.0 * 4.0 / SLEWMAX * 1e6) / 4.0);
+	pw_gzvenc1d = 4 * (int)floor((2.0 * 4.0 / SLEWMAX * 1e6) / 4.0);
+	pw_gzvenc2a = 4 * (int)floor((2.0 * 4.0 / SLEWMAX * 1e6) / 4.0);
+	pw_gzvenc2d = 4 * (int)floor((2.0 * 4.0 / SLEWMAX * 1e6) / 4.0);
 
-	pw_gzBIP1a = 2.0 * 4.0 / SLEWMAX * 1e6;
-	pw_gzBIP1d = 2.0 * 4.0 / SLEWMAX * 1e6;
-	pw_gzBIP2a = 2.0 * 4.0 / SLEWMAX * 1e6;
-	pw_gzBIP2d = 2.0 * 4.0 / SLEWMAX * 1e6;
-
-	fprintf(stderr, "(e.g. - pw_gzBIP1a = %d us)\n", pw_gzBIP1a);
+	fprintf(stderr, "(e.g. - pw_gzvenc1a = %d us)\n", pw_gzvenc1a);
 	//----------------------------------------------------------------------------------//
 
 	/* generate initial spiral trajectory */
@@ -1773,9 +1774,9 @@ STATUS predownload( void )
 			minesp += TIMESSI; /* inter-core time */
 			minesp += pw_gzrf1a + pw_gzrf1/2; /* 1st half of rf1 pulse */
 			if (doVelSpectrum==4){
-				// account for bipolar grandient
+				// account for bipolar gradient
 				minesp += 3*pgNObuffertime;
-				minesp += 2*pw_gzBIP1 + 4*pw_gzBIP1a ;
+				minesp += 2*pw_gzvenc1 + 4*pw_gzvenc1a ;
 				minesp += TIMESSI; /* inter-core time */
 			}
 			/* calculate minimum TE (time from center of rf1 to beginning of readout pulse) */
@@ -1789,7 +1790,7 @@ STATUS predownload( void )
 			minte += TIMESSI; /* inter-core time */
 			if (doVelSpectrum==4){
 				// account for bipolar gradient
-				minte += 2*pw_gzBIP1 + 4*pw_gzBIP1a ;
+				minte += 2*pw_gzvenc1 + 4*pw_gzvenc1a ;
 				minte += 3*pgNObuffertime;
 				minte += TIMESSI; /* inter-core time */
 			}
@@ -1928,9 +1929,9 @@ STATUS predownload( void )
 	/* calculate duration of bipolar gradient core */
 	dur_bipolarcore = 0;
 	dur_bipolarcore += pgNObuffertime;
-	dur_bipolarcore += pw_gzBIP1 + 2*pw_gzBIP1a;
+	dur_bipolarcore += pw_gzvenc1 + 2*pw_gzvenc1a;
 	dur_bipolarcore += pgNObuffertime;
-	dur_bipolarcore += pw_gzBIP2 + 2*pw_gzBIP2a;
+	dur_bipolarcore += pw_gzvenc2 + 2*pw_gzvenc2a;
 	dur_bipolarcore += pgNObuffertime;
 
 	/* Calcualte the duration of prep1core */
@@ -2708,16 +2709,16 @@ STATUS pulsegen( void )
 	tmploc = 0;
 	tmploc += pgNObuffertime;
 
-	TRAPEZOID(ZGRAD, gzBIP1, tmploc + pw_gzBIP1a, 3200, 0, loggrd);
-	tmploc += 2*pw_gzBIP1a + pw_gzBIP1;
+	TRAPEZOID(ZGRAD, gzvenc1, tmploc + pw_gzvenc1a, 3200, 0, loggrd);
+	tmploc += 2*pw_gzvenc1a + pw_gzvenc1;
 	tmploc += pgNObuffertime;
 
-	TRAPEZOID(ZGRAD, gzBIP2, tmploc + pw_gzBIP2a, 3200, 0, loggrd);
-	tmploc += 2*pw_gzBIP2a + pw_gzBIP2;
+	TRAPEZOID(ZGRAD, gzvenc2, tmploc + pw_gzvenc2a, 3200, 0, loggrd);
+	tmploc += 2*pw_gzvenc2a + pw_gzvenc2;
 	tmploc += pgNObuffertime;
 	
 	fprintf(stderr, "pulsegen(): finalizing bipolar gradient core (VENC)...\n");
-	fprintf(stderr, "\t(tmploc = %d us , pw_gzBIP1a = %d us, pw_gzBIP1 = %d us )\n", tmploc, pw_gzBIP1a, pw_gzBIP1);
+	fprintf(stderr, "\t(tmploc = %d us , pw_gzvenc1a = %d us, pw_gzvenc1 = %d us )\n", tmploc, pw_gzvenc1a, pw_gzvenc1);
 	SEQLENGTH(bipolarcore, dur_bipolarcore, bipolarcore);
 	fprintf(stderr, "\tDone.\n");
 	
@@ -3235,7 +3236,7 @@ int play_rf1(int phs) {
 
 	/* Option to play a bipolar gradient for diffusion or velocity encoding */
 	if (doVelSpectrum==4){
-		fprintf(stderr, "playing a bipolar gradient pulse for diffusion/velocity encoding");
+		fprintf(stderr, ">>> play_rf1(): playing a bipolar gradient pulse (Gz= %f / %f) for diffusion/velocity encoding\n", a_gzvenc1, vspectrum_grad);
 		
 		/* select the right orientation (rotmat)*/
 		setrotate(prep_rotmat, 0);
@@ -4026,10 +4027,17 @@ STATUS scan( void )
 						vspectrum_grad += prep2_delta_gmax;
 						fprintf(stderr, "\n\nscan() velocity spectrum: updating Bipolar Amplitude for vel. encoding %f \n\n", vspectrum_grad);
 					}	
-					ia_gzBIP1 = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
-					ia_gzBIP2 = -(int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
-					setiamp(ia_gzBIP1, &gzBIP1, 0);
-					setiamp(ia_gzBIP2, &gzBIP2, 0);
+					ia_gzvenc1 = (int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+					ia_gzvenc2 = -(int)ceil(vspectrum_grad / ZGRAD_max * (float)MAX_PG_WAMP);
+
+					setiamp(ia_gzvenc1, &gzvenc1, 0);
+					setiamp(ia_gzvenc1, &gzvenc1a, 0);
+					setiamp(ia_gzvenc1, &gzvenc1d, 0);
+
+					setiamp(ia_gzvenc2, &gzvenc2, 0);
+					setiamp(ia_gzvenc2, &gzvenc2a, 0);
+					setiamp(ia_gzvenc2, &gzvenc2d, 0);
+
 					vspectrum_rep++ ;
 				}
 				break;

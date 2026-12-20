@@ -3837,11 +3837,13 @@ STATUS aps2( void )
 -------------------------------------------------------------------*/
 STATUS scan( void )
 { 
+	// very likely that this resets the variables and needs to be removed.
+	/* 
 	if( psdinit() == FAILURE )
 	{
 		return rspexit();
 	}
-
+	*/
 	int ttotal = 0;
 	int rotidx;
 	float calib_scale;
